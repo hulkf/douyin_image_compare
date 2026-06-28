@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}配置 - 款式对比工具{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2 class="mb-4">⚙️ 系统配置</h2>
+        <p class="text-muted">所有配置项均可在此修改，保存后立即生效。</p>
+    </div>
+</div>
+
+<form method="POST" action="/config" id="configForm">
+    <!-- 阿里云配置 -->
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">☁️ 阿里云图像搜索配置</h5>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="testConnection()">测试连接</button>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">AccessKey ID</label>
+                    <input type="text" class="form-control" name="aliyun_access_key_id"
+                           value="{{ config.aliyun.access_key_id }}" required>
+                    <div class="form-text">阿里云RAM用户的AccessKey ID</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">AccessKey Secret</label>
+                    <input type="password" class="form-control" name="aliyun_access_key_secret"
+                           value="{{ config.aliyun.access_key_secret }}" required>
+                    <div class="form-text">阿里云RAM用户的AccessKey Secret</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">实例名称 (InstanceName)</label>
+                    <input type="text" class="form-control" name="aliyun_instance_name"
+                           value="{{ config.aliyun.instance_name }}" placeholder="your-instance-name" required>
+                    <div class="form-text">阿里云图像搜索控制台中的实例名称</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">地域 (Region)</label>
+                    <input type="text" class="form-control" name="aliyun_region"
+                           value="{{ config.aliyun.region }}">
+                    <div class="form-text">例如: cn-shanghai, cn-beijing</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Endpoint</label>
+                    <input type="text" class="form-control" name="aliyun_endpoint"
+                           value="{{ config.aliyun.endpoint }}">
+                </div>
+            </div>
+            <div id="testResult" class="mt-3"></div>
+        </div>
+    </div>
+
+    <!-- 目录路径配置 -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">📂 目录路径配置</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">抖音图片目录</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" name="douyin_images_dir"
+                               value="{{ config.paths.douyin_images_dir }}" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="openDirSelector('douyin_images_dir')"
+                                title="浏览目录" disabled>📁</button>
+                    </div>
+                    <div class="form-text">存放抖音图片的目录，系统会递归查找所有图片</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">天猫图片目录</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" name="tmall_images_dir"
+                               value="{{ config.paths.tmall_images_dir }}" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="openDirSelector('tmall_images_dir')"
+                                title="浏览目录" disabled>📁</button>
+                    </div>
+                    <div class="form-text">存放天猫图片的目录，每个商品一个子文件夹</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">报告输出目录</label>
+                    <input type="text" class="form-control" name="report_output_dir"
+                           value="{{ config.paths.report_output_dir }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">结果数据目录</label>
+                    <input type="text" class="form-control" name="results_output_dir"
+                           value="{{ config.paths.results_output_dir }}">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Excel 配置 -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">📊 抖音商品指标Excel</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label class="form-label">Excel文件路径</label>
+                    <input type="text" class="form-control" name="excel_file_path"
+                           value="{{ config.excel.file_path }}"
+                           placeholder="留空则不加载Excel数据">
+                    <div class="form-text">抖音商品榜周榜等包含商品指标数据的Excel文件</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">商品ID列名（可选）</label>
+                    <input type="text" class="form-control" name="excel_id_column"
+                           value="{{ config.excel.id_column }}"
+                           placeholder="自动识别">
+                    <div class="form-text">留空则自动识别商品ID列</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 搜索参数 -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">🔍 搜索参数 — 速度优化</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">相似度阈值</label>
+                    <input type="number" class="form-control" name="similarity_threshold"
+                           value="{{ config.search.similarity_threshold }}" step="0.05" min="0" max="1">
+                    <div class="form-text">高于此值标记为"高相似度"</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">每张图返回结果数</label>
+                    <input type="number" class="form-control" name="max_results_per_image"
+                           value="{{ config.search.max_results_per_image }}" min="1" max="50">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">请求间隔(秒)</label>
+                    <input type="number" class="form-control" name="delay_between_requests"
+                           value="{{ config.search.delay_between_requests }}" step="0.1" min="0" max="5">
+                    <div class="form-text">并发请求间的延迟</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">并发数</label>
+                    <input type="number" class="form-control" name="max_concurrency"
+                           value="{{ config.search.max_concurrency }}" min="1" max="20">
+                    <div class="form-text">同时搜索的图片数（🔥 越大越快）</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">图片压缩</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="resize_max_dimension"
+                               value="{{ config.search.resize_max_dimension }}" min="200" max="2000" step="100">
+                        <div class="input-group-text">px</div>
+                        <div class="input-group-text">
+                            <input type="checkbox" name="resize_images" value="1"
+                                   {% if config.search.resize_images %}checked{% endif %}>
+                        </div>
+                    </div>
+                    <div class="form-text">勾选后，大图等比缩到此尺寸再上传（🔥 显著提速）</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 商品链接模板 -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">🔗 商品链接模板</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">抖音商品链接模板</label>
+                    <input type="text" class="form-control" name="douyin_template"
+                           value="{{ config.product_urls.douyin_template }}">
+                    <div class="form-text">使用 <code>{product_id}</code> 占位，报告中的按钮将跳转到此链接</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">天猫商品链接模板</label>
+                    <input type="text" class="form-control" name="tmall_template"
+                           value="{{ config.product_urls.tmall_template }}">
+                    <div class="form-text">使用 <code>{product_id}</code> 占位，报告中的按钮将跳转到此链接</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提交 -->
+    <div class="d-flex justify-content-between mb-5">
+        <a href="/" class="btn btn-outline-secondary">← 返回首页</a>
+        <div>
+            <button type="reset" class="btn btn-outline-danger me-2">重置</button>
+            <button type="submit" class="btn btn-primary">💾 保存配置</button>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function testConnection() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 测试中...';
+    const resultDiv = document.getElementById('testResult');
+    resultDiv.innerHTML = '<div class="alert alert-info">正在测试阿里云连接...</div>';
+
+    fetch('/api/test_connection', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                resultDiv.innerHTML = '<div class="alert alert-success">✅ ' + data.message + '</div>';
+            } else {
+                resultDiv.innerHTML = '<div class="alert alert-danger">❌ ' + data.message + '</div>';
+            }
+        })
+        .catch(err => {
+            resultDiv.innerHTML = '<div class="alert alert-danger">请求失败: ' + err + '</div>';
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.textContent = '测试连接';
+        });
+}
+
+// URL编码检测路径是否真实存在（通过扫描接口间接校验）
+document.getElementById('configForm').addEventListener('submit', function(e) {
+    const douyinDir = document.querySelector('input[name="douyin_images_dir"]').value.trim();
+    const tmallDir = document.querySelector('input[name="tmall_images_dir"]').value.trim();
+    let warnings = [];
+
+    if (!douyinDir) warnings.push('抖音图片目录不能为空');
+    if (!tmallDir) warnings.push('天猫图片目录不能为空');
+
+    if (warnings.length > 0) {
+        if (!confirm('以下配置可能有误：\n' + warnings.join('\n') + '\n\n确定要保存吗？')) {
+            e.preventDefault();
+        }
+    }
+});
+</script>
+{% endblock %}

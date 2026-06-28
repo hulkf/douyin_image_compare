@@ -1,0 +1,7 @@
+flask>=2.0.0
+alibabacloud_imagesearch20200212>=1.0.0
+alibabacloud_tea_openapi>=0.3.0
+openpyxl>=3.0.0
+pandas>=1.0.0
+Pillow>=8.0.0
+gunicorn>=20.0.0

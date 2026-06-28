@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>报告 - {{ run_id }} - 抖音 vs 天猫 对比</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Microsoft YaHei", sans-serif;
+    background: #f0f2f5; color: #333; line-height: 1.6;
+}
+.container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+/* ── 头部 ── */
+.header {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    color: #fff; padding: 30px; border-radius: 12px; margin-bottom: 24px;
+}
+.header h1 { font-size: 24px; margin-bottom: 8px; }
+.header .subtitle { color: #a0aec0; font-size: 14px; }
+.header .timestamp { color: #718096; font-size: 12px; margin-top: 4px; }
+.header .run-badge {
+    display: inline-block; background: #2d3748; padding: 4px 12px; border-radius: 6px;
+    font-size: 12px; color: #a0aec0; margin-top: 4px;
+}
+.header .fallback-notice {
+    background: rgba(255,193,7,0.15); border: 1px solid rgba(255,193,7,0.3);
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; margin-top: 8px;
+    color: #ecc94b;
+}
+
+/* ── 统计卡片 ── */
+.stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat-card {
+    background: #fff; border-radius: 10px; padding: 20px; text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.stat-card .number { font-size: 32px; font-weight: 700; }
+.stat-card .label { font-size: 13px; color: #718096; margin-top: 4px; }
+.stat-card.total .number { color: #4299e1; }
+.stat-card.matched .number { color: #48bb78; }
+.stat-card.partial .number { color: #ecc94b; }
+.stat-card.none .number { color: #fc8181; }
+.stat-card.metrics .number { color: #805ad5; }
+
+/* ── 加载/错误 ── */
+.loading { text-align: center; padding: 40px; color: #a0aec0; font-size: 16px; }
+.loading .spinner {
+    display: inline-block; width: 32px; height: 32px; margin-right: 12px;
+    border: 3px solid #e2e8f0; border-top-color: #4299e1; border-radius: 50%;
+    animation: spin 0.8s linear infinite; vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-msg {
+    background: #fed7d7; color: #742a2a; padding: 12px 20px; border-radius: 8px;
+    margin-bottom: 16px; font-size: 14px;
+}
+
+/* ── 筛选栏 ── */
+.filter-bar {
+    background: #fff; border-radius: 10px; padding: 12px 20px; margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.filter-bar label { font-size: 14px; color: #4a5568; white-space: nowrap; }
+.filter-bar select, .filter-bar input {
+    padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px;
+}
+.filter-bar input[type="number"] { width: 60px; }
+.filter-bar input[type="text"] { width: 100px; }
+.filter-bar .search-input { width: 130px; }
+.filter-bar .query-btn {
+    padding: 7px 20px; background: #1a1a2e; color: #fff; border: none;
+    border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.filter-bar .query-btn:hover { background: #2d2d4a; }
+.filter-bar .result-count { margin-left: auto; font-size: 13px; color: #718096; }
+
+/* ── 相似度 Tab ── */
+.score-tabs {
+    background: #fff; border-radius: 10px; margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 6px 8px;
+    display: flex; align-items: center; gap: 4px;
+}
+.score-tab {
+    flex: 1; text-align: center; padding: 8px 12px; border-radius: 8px;
+    font-size: 14px; font-weight: 600; cursor: pointer; border: none;
+    background: transparent; color: #718096; transition: all 0.2s;
+}
+.score-tab:hover { background: #f7fafc; color: #4a5568; }
+.score-tab.active { background: #1a1a2e; color: #fff; box-shadow: 0 2px 6px rgba(26,26,46,0.2); }
+.score-tab .count { font-size: 11px; opacity: 0.7; font-weight: 400; margin-left: 4px; }
+
+/* ── 商品卡片 ── */
+.product-card {
+    background: #fff; border-radius: 12px; margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden;
+}
+.product-card .card-header {
+    padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #f0f0f0; flex-wrap: wrap; gap: 8px;
+}
+.product-card .card-header .id { font-weight: 600; font-size: 16px; }
+.badge {
+    display: inline-block; padding: 3px 10px; border-radius: 12px;
+    font-size: 12px; font-weight: 600;
+}
+.badge.match { background: #c6f6d5; color: #22543d; }
+.badge.partial { background: #fefcbf; color: #744210; }
+.badge.none { background: #fed7d7; color: #742a2a; }
+.product-card .card-body { padding: 20px; }
+
+/* ── 分数颜色 ── */
+.score.high { color: #48bb78; }
+.score.medium { color: #ecc94b; }
+.score.low { color: #fc8181; }
+
+/* ── 链接按钮 ── */
+.link-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 10px 22px; border-radius: 8px; font-size: 15px;
+    font-weight: 600; text-decoration: none; cursor: pointer;
+    transition: all 0.2s; letter-spacing: 0.5px;
+}
+.link-btn.douyin { background: #1a1a2e; color: #fff; border: none; }
+.link-btn.douyin:hover { background: #000; color: #fff; box-shadow: 0 2px 8px rgba(26,26,46,0.3); }
+.link-btn.tmall { background: #c41e3a; color: #fff; border: none; }
+.link-btn.tmall:hover { background: #a0162e; color: #fff; box-shadow: 0 2px 8px rgba(196,30,58,0.3); }
+
+/* ── 查看所有图片链接 ── */
+.view-all-link {
+    font-size: 12px; color: #4299e1; cursor: pointer; text-decoration: none;
+    padding: 2px 8px; border-radius: 4px; transition: background 0.2s;
+}
+.view-all-link:hover { background: #ebf8ff; text-decoration: underline; }
+
+/* ── 无匹配 ── */
+.no-match { color: #a0aec0; font-style: italic; padding: 20px; text-align: center; }
+
+/* ── 分页 ── */
+.pagination {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 16px 0;
+}
+.pagination button {
+    padding: 8px 16px; border: 1px solid #e2e8f0; border-radius: 6px;
+    background: #fff; color: #4a5568; cursor: pointer; font-size: 14px;
+    transition: all 0.2s;
+}
+.pagination button:hover:not(:disabled) { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+.pagination button:disabled { opacity: 0.4; cursor: default; }
+.pagination .page-info { font-size: 14px; color: #718096; }
+
+.empty-state { text-align: center; padding: 60px 20px; color: #a0aec0; }
+.empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+.empty-state .text { font-size: 16px; }
+
+/* ── 图片预览弹窗 ── */
+.modal-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.8); z-index: 3000; justify-content: center;
+    align-items: center; cursor: pointer;
+}
+.modal-overlay.show { display: flex; }
+.modal-overlay img { max-width: 90vw; max-height: 90vh; border-radius: 8px; object-fit: contain; }
+
+/* ── 所有图片弹窗 ── */
+.all-imgs-modal {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.85); z-index: 2000;
+    justify-content: center; align-items: center;
+}
+.all-imgs-modal.show { display: flex; }
+.all-imgs-modal .modal-content {
+    background: #fff; border-radius: 12px; width: 95vw; max-width: 1400px;
+    max-height: 80vh; height: 80vh; overflow: hidden; display: flex; flex-direction: column;
+}
+.all-imgs-modal .modal-header {
+    padding: 14px 20px; border-bottom: 1px solid #e2e8f0;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.all-imgs-modal .modal-header h3 { font-size: 16px; margin: 0; }
+.all-imgs-modal .modal-header .close-btn {
+    font-size: 20px; cursor: pointer; color: #718096; border: none; background: none; padding: 4px 8px;
+}
+.all-imgs-modal .modal-header .close-btn:hover { color: #333; }
+.all-imgs-modal .modal-body { display: flex; flex-direction: column; gap: 0; overflow: hidden; flex: 1; }
+.all-imgs-modal .img-column { flex: 1; display: flex; flex-direction: column; padding: 14px 20px; min-height: 0; }
+.all-imgs-modal .img-column:first-child { border-bottom: 2px solid #e2e8f0; }
+.all-imgs-modal .img-column h4 { flex-shrink: 0; font-size: 16px; color: #4a5568; margin: 0 0 10px 0; text-align: center; }
+.all-imgs-modal .modal-body .img-grid {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; overflow-y: auto;
+}
+.all-imgs-modal .img-grid img {
+    width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px;
+    border: 1px solid #e2e8f0; cursor: pointer; transition: transform 0.2s;
+}
+.all-imgs-modal .img-grid img:hover { transform: scale(1.05); }
+.all-imgs-modal .img-grid .no-match { grid-column: 1 / -1; }
+
+/* ── 相似抖音款弹窗 ── */
+.similar-dy-modal {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.85); z-index: 2500;
+    justify-content: center; align-items: center;
+}
+.similar-dy-modal.show { display: flex; }
+.similar-dy-modal .modal-content {
+    background: #fff; border-radius: 12px; width: 90vw; max-width: 1600px;
+    max-height: 90vh; height: 90vh; overflow: hidden; display: flex; flex-direction: column;
+}
+.similar-dy-modal .modal-header {
+    padding: 14px 20px; border-bottom: 1px solid #e2e8f0;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.similar-dy-modal .modal-header h3 { font-size: 16px; margin: 0; }
+.similar-dy-modal .modal-header .close-btn {
+    font-size: 20px; cursor: pointer; color: #718096; border: none; background: none;
+}
+.similar-dy-modal .modal-body { overflow-y: auto; padding: 16px 20px; flex: 1; }
+
+/* ── 页脚 ── */
+.footer { text-align: center; padding: 20px; color: #a0aec0; font-size: 13px; }
+
+@media (max-width: 768px) {
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ── 骨架屏动画 ── */
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+.skeleton-line { opacity: 0.7; }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- ── 头部 ── -->
+    <div class="header">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+            <div>
+                <h1>🔄 抖音 vs 天猫 款式对比报告</h1>
+                <div class="subtitle">阿里云以图搜图 · 相似款式自动匹配</div>
+                <div class="timestamp" style="margin-top:4px;">
+                    基于 SQLite 高速查询 · 按需加载 · 毫秒级响应
+                    <span id="runBadge" class="run-badge">📋 运行: {{ run_id }}</span>
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label for="runSelect" style="color:#a0aec0;font-size:13px;">切换运行:</label>
+                <select id="runSelect" onchange="onRunChange()" style="
+                    padding:8px 14px; border-radius:8px; border:none; font-size:13px;
+                    background:#2d3748; color:#fff; cursor:pointer; min-width:180px;
+                ">
+                    {% for r in all_runs %}
+                    <option value="{{ r.run_id }}" {% if r.run_id == run_id %}selected{% endif %}>
+                        {{ r.run_id }} ({{ r.total }}款, {{ r.matched }}匹配)
+                    </option>
+                    {% endfor %}
+                </select>
+                <a href="/browse" class="link-btn douyin" style="font-size:12px;padding:6px 14px;">
+                    📊 数据浏览器
+                </a>
+                <a href="/reports" class="link-btn tmall" style="font-size:12px;padding:6px 14px;">
+                    📄 报告列表
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 统计（服务端预渲染，无需 API 调用） ── -->
+    <div id="statsArea">
+        {% if pre_stats %}
+        <div class="stats-row">
+            <div class="stat-card total"><div class="number">{{ pre_stats.total }}</div><div class="label">总款式数</div></div>
+            <div class="stat-card matched"><div class="number">{{ pre_stats.matched }}</div><div class="label">✅ 高相似度匹配</div></div>
+            <div class="stat-card partial"><div class="number">{{ pre_stats.partial }}</div><div class="label">🔶 低相似度匹配</div></div>
+            <div class="stat-card none"><div class="number">{{ pre_stats.no_match }}</div><div class="label">❌ 未匹配</div></div>
+            <div class="stat-card metrics"><div class="number">{{ pre_stats.with_metrics or 0 }}</div><div class="label">📊 有指标数据</div></div>
+        </div>
+        {% else %}
+        <div class="loading"><span class="spinner"></span>加载统计数据...</div>
+        {% endif %}
+    </div>
+
+    <!-- ── 筛选栏 ── -->
+    <div id="filterArea" style="display:none;">
+        <div class="score-tabs" id="scoreTabs">
+            <button class="score-tab active" onclick="switchTab('all', this)" data-tab="all">全部 <span class="count" id="cntAll">0</span></button>
+            <button class="score-tab" onclick="switchTab('ge09', this)" data-tab="ge09">⭐ 0.9及以上 <span class="count" id="cnt09">0</span></button>
+            <button class="score-tab" onclick="switchTab('ge08', this)" data-tab="ge08">⭐ 0.8及以上 <span class="count" id="cnt08">0</span></button>
+            <button class="score-tab" onclick="switchTab('ge07', this)" data-tab="ge07">⭐ 0.7及以上 <span class="count" id="cnt07">0</span></button>
+            <button class="score-tab" onclick="switchTab('lt07', this)" data-tab="lt07"><span style="opacity:0.6">✖</span> 小于0.7 <span class="count" id="cntLt">0</span></button>
+        </div>
+
+        <div class="filter-bar">
+            <label>匹配：</label>
+            <select id="filterMatchType">
+                <option value="">全部</option>
+                <option value="matched">高相似度</option>
+                <option value="partial">低相似度</option>
+                <option value="none">未匹配</option>
+            </select>
+            <label style="margin-left:8px;">分数≥</label>
+            <input type="number" id="filterMinScore" min="0" max="1" step="0.05" value="0" style="width:70px;">
+            <label style="margin-left:8px;">店铺：</label>
+            <input type="text" id="filterShop" placeholder="输入店铺名..." style="width:110px;">
+            <label style="margin-left:8px;">带货视频≥</label>
+            <input type="number" id="filterVideo" min="0" value="0" style="width:60px;">
+            <label style="margin-left:8px;">带货达人≥</label>
+            <input type="number" id="filterDaren" min="0" value="0" style="width:60px;">
+            <label style="margin-left:8px;">排名≤</label>
+            <input type="number" id="filterRank" min="0" value="0" style="width:70px;" placeholder="0=全部">
+            <label style="margin-left:8px;">🔍</label>
+            <input type="text" id="filterSearch" class="search-input" placeholder="商品/店铺/品牌/天猫ID..." style="width:140px;">
+            <button class="query-btn" onclick="doSearch()">🔍 查询</button>
+            <span class="result-count" id="resultCount"></span>
+        </div>
+    </div>
+
+    <!-- ── 商品列表 ── -->
+    <div id="productList">
+        <div id="productSkeleton" style="display:block;">
+            {% for _ in range(5) %}
+            <div class="product-card" style="padding:0;overflow:hidden;">
+                <div class="card-header">
+                    <div class="skeleton-line" style="width:200px;height:20px;border-radius:4px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                    <div class="skeleton-line" style="width:90px;height:22px;border-radius:12px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                </div>
+                <div class="card-body" style="display:flex;gap:16px;padding:20px;">
+                    <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+                        {% for _ in range(5) %}
+                        <div class="skeleton-line" style="width:{% if loop.first %}60{% elif loop.last %}40{% else %}80{% endif %}%;height:14px;border-radius:4px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                        {% endfor %}
+                    </div>
+                    <div style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:8px;">
+                        <div class="skeleton-line" style="width:100px;height:24px;border-radius:4px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                        <div style="display:flex;gap:20px;">
+                            <div style="width:340px;height:340px;border-radius:8px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                            <div style="width:340px;height:340px;border-radius:8px;background:linear-gradient(90deg,#e2e8f0 25%,#f0f2f5 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- ── 分页 ── -->
+    <div id="paginationArea" style="display:none;">
+        <div class="pagination">
+            <button id="prevPage" onclick="goPage(currentPage - 1)">← 上一页</button>
+            <span class="page-info" id="pageInfo"></span>
+            <button id="nextPage" onclick="goPage(currentPage + 1)">下一页 →</button>
+        </div>
+    </div>
+
+    <div class="footer">
+        数据由 douyin_image_compare 自动生成 · 基于 SQLite 高速查询 · 图片通过 Web 服务展示
+    </div>
+</div>
+
+<!-- ── 图片预览弹窗 ── -->
+<div class="modal-overlay" id="imageModal" onclick="closeModal()">
+    <img id="modalImage" src="" alt="预览">
+</div>
+
+<!-- ── 所有图片弹窗 ── -->
+<div class="all-imgs-modal" id="allImgsModal" onclick="if(event.target===this)closeAllImgs()">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="allImgsTitle">📷 所有图片对比</h3>
+            <button class="close-btn" onclick="closeAllImgs()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="img-column">
+                <h4>📷 抖音图片</h4>
+                <div class="img-grid" id="allDyImgsGrid"></div>
+            </div>
+            <div class="img-column">
+                <h4>🏷️ 天猫图片</h4>
+                <div class="img-grid" id="allTmImgsGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── 相似抖音款弹窗 ── -->
+<div class="similar-dy-modal" id="similarDyModal" onclick="if(event.target===this)document.getElementById('similarDyModal').classList.remove('show')">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="similarDyTitle">📋 所有相似抖音款式</h3>
+            <button class="close-btn" onclick="document.getElementById('similarDyModal').classList.remove('show')">&times;</button>
+        </div>
+        <div class="modal-body" id="similarDyContent"></div>
+    </div>
+</div>
+
+<script>
+// ── 配置 ──
+var RUN_ID = '{{ run_id }}';
+var currentPage = 1;
+var totalPages = 1;
+var totalCount = 0;
+var pageSize = 50;
+var activeTab = 'all';
+
+var TPL = {
+    dyUrl: '{{ config.get("product_urls", {}).get("douyin_template", "https://www.douyin.com/product/{product_id}") }}',
+    tmUrl: '{{ config.get("product_urls", {}).get("tmall_template", "https://detail.tmall.com/item.htm?id={product_id}") }}',
+};
+
+var METRIC_PRIORITY = ['商品', '关联店铺', '品牌名称', '销售额', '销量', '好评率', '排名', '评分', '佣金率'];
+var IMG_SIZE = 340;
+
+// ── 工具 ──
+function imgUrl(path) {
+    if (!path) return '';
+    if (path.startsWith('http') || path.startsWith('data:')) return path;
+    return '/serve_img/?path=' + encodeURIComponent(path);
+}
+
+function openModal(src) {
+    document.getElementById('modalImage').src = src;
+    document.getElementById('imageModal').classList.add('show');
+}
+function closeModal() { document.getElementById('imageModal').classList.remove('show'); }
+function closeAllImgs() { document.getElementById('allImgsModal').classList.remove('show'); }
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') { closeModal(); closeAllImgs(); }
+});
+
+// ── 运行切换（直接刷新页面，服务端重新预渲染 stats） ──
+function onRunChange() {
+    var newRunId = document.getElementById('runSelect').value;
+    if (newRunId && newRunId !== RUN_ID) {
+        var url = window.location.pathname + '?run_id=' + encodeURIComponent(newRunId);
+        window.location.href = url;
+    }
+}
+
+// ── 加载统计（服务端已预渲染，仅负责显示筛选栏） ──
+function loadStats() {
+    document.getElementById('filterArea').style.display = 'block';
+}
+
+// ── 搜索 ──
+function doSearch() {
+    currentPage = 1;
+    fetchProducts();
+}
+
+// ── Tab 切换 ──
+function switchTab(tab, btn) {
+    if (tab === activeTab) return;
+    document.querySelectorAll('.score-tab').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    activeTab = tab;
+    currentPage = 1;
+    fetchProducts();
+}
+
+// ── 构建查询参数 ──
+function buildParams() {
+    var params = new URLSearchParams();
+    params.set('run_id', RUN_ID);
+    params.set('page', currentPage);
+    params.set('page_size', pageSize);
+
+    if (activeTab === 'ge09') { params.set('min_score', '0.9'); }
+    else if (activeTab === 'ge08') { params.set('min_score', '0.8'); params.set('max_score', '0.899'); }
+    else if (activeTab === 'ge07') { params.set('min_score', '0.7'); params.set('max_score', '0.799'); }
+    else if (activeTab === 'lt07') { params.set('max_score', '0.699'); }
+
+    var mt = document.getElementById('filterMatchType').value;
+    if (mt) params.set('match_type', mt);
+    var ms = document.getElementById('filterMinScore').value;
+    if (parseFloat(ms) > 0) params.set('min_score', ms);
+    var shop = document.getElementById('filterShop').value.trim();
+    if (shop) params.set('shop_name', shop);
+    var video = document.getElementById('filterVideo').value;
+    if (parseInt(video) > 0) params.set('min_video', video);
+    var daren = document.getElementById('filterDaren').value;
+    if (parseInt(daren) > 0) params.set('min_daren', daren);
+    var rank = document.getElementById('filterRank').value;
+    if (parseInt(rank) > 0) params.set('min_rank', rank);
+    var search = document.getElementById('filterSearch').value.trim();
+    if (search) params.set('search', search);
+
+    return params;
+}
+
+// ── 获取商品列表 ──
+function fetchProducts() {
+    var list = document.getElementById('productList');
+    var pag = document.getElementById('paginationArea');
+    var skel = document.getElementById('productSkeleton');
+    pag.style.display = 'none';
+
+    var params = buildParams();
+    fetch('/api/products?' + params.toString())
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            // 隐藏骨架屏
+            if (skel) skel.style.display = 'none';
+
+            if (!data.success) {
+                list.innerHTML = '<div class="error-msg">' + (data.error || '查询失败') + '</div>';
+                return;
+            }
+
+            totalCount = data.total;
+            totalPages = data.total_pages;
+
+            if (data.products.length === 0) {
+                list.innerHTML = '<div class="empty-state"><div class="icon">🔍</div><div class="text">没有找到匹配的商品，试试调整筛选条件</div></div>';
+                document.getElementById('resultCount').textContent = '0 条';
+                pag.style.display = 'none';
+                return;
+            }
+
+            renderProducts(data.products);
+            renderPagination();
+            document.getElementById('resultCount').textContent = data.total + ' 条 (第' + data.page + '/' + data.total_pages + '页)';
+        })
+        .catch(function(err) {
+            if (skel) skel.style.display = 'none';
+            list.innerHTML = '<div class="error-msg">网络错误: ' + err.message + '</div>';
+        });
+}
+
+// ── 渲染商品卡片（与旧报告 _build_product_card 样式完全一致） ──
+function renderProducts(products) {
+    var html = '';
+
+    products.forEach(function(p) {
+        var score = p.best_match_score;
+        var hasMatch = p.has_high_similarity;
+        var hasAnyMatch = score > 0;
+
+        // 标签
+        var badgeHtml, matchType;
+        if (hasMatch) { matchType = 'matched'; badgeHtml = '<span class="badge match">✅ 高相似度</span>'; }
+        else if (hasAnyMatch) { matchType = 'partial'; badgeHtml = '<span class="badge partial">🔶 低相似度</span>'; }
+        else { matchType = 'none'; badgeHtml = '<span class="badge none">❌ 未匹配</span>'; }
+
+        var scoreClass = score >= 0.8 ? 'high' : (score >= 0.6 ? 'medium' : 'low');
+        var dyUrl = TPL.dyUrl.replace('{product_id}', p.douyin_id);
+        var tmUrl = TPL.tmUrl.replace('{product_id}', p.best_tmall_id || '');
+
+        // ── 左侧：指标表格 ──
+        var metricsHtml = '';
+        var metrics = p.raw_metrics || {};
+        var shown = {};
+        var rows = '';
+        METRIC_PRIORITY.forEach(function(pk) {
+            if (metrics[pk] && metrics[pk] !== 'nan' && metrics[pk] !== '') {
+                var v = String(metrics[pk]).slice(0, 80);
+                rows += '<tr><th style="color:#718096;font-weight:400;font-size:12px;padding:2px 8px 2px 0;white-space:nowrap;text-align:left;width:1px;">' + pk + '</th><td style="color:#333;font-weight:500;font-size:13px;padding:2px 0;">' + v + '</td></tr>';
+                shown[pk] = true;
+            }
+        });
+        Object.keys(metrics).forEach(function(k) {
+            if (shown[k] || !metrics[k] || metrics[k] === 'nan') return;
+            var v = String(metrics[k]).slice(0, 80);
+            rows += '<tr><th style="color:#718096;font-weight:400;font-size:12px;padding:2px 8px 2px 0;white-space:nowrap;text-align:left;width:1px;">' + k + '</th><td style="color:#333;font-size:13px;padding:2px 0;">' + v + '</td></tr>';
+        });
+        if (rows) { metricsHtml = '<table style="width:100%;border-collapse:collapse;">' + rows + '</table>'; }
+
+        // ── 图片数据 ──
+        var dyImg = p.image_url || '';
+        var tmImg = p.tmall_image_url || '';
+        var matches = p.matches || [];
+        var dyImgs = p.image_paths || [];
+        var tmImgs = p.tmall_images || [];
+
+        // All imgs data for modal
+        var allDyJson = encodeURIComponent(JSON.stringify(dyImgs));
+        var allTmJson = encodeURIComponent(JSON.stringify(tmImgs));
+
+        // ── 右侧：对比区 ──
+        var rightHtml;
+
+        if (hasAnyMatch && dyImg) {
+            var tmImgTag = tmImg
+                ? '<img src="' + tmImg + '" onclick="openModal(this.src)" style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;object-fit:cover;border-radius:8px;border:2px solid #e2e8f0;cursor:pointer;">'
+                : '<div style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;display:flex;align-items:center;justify-content:center;color:#a0aec0;font-size:13px;border:1px dashed #e2e8f0;border-radius:8px;">无图片</div>';
+
+            rightHtml =
+                '<div style="display:flex;flex-direction:column;align-items:center;">'
+                +   '<div style="text-align:center;margin-bottom:8px;">'
+                +       '<span class="score ' + scoreClass + '" style="font-size:28px;font-weight:700;">' + score.toFixed(2) + '</span>'
+                +       '<span style="font-size:13px;color:#a0aec0;margin-left:6px;">相似度</span>'
+                +   '</div>'
+                +   '<div style="display:flex;gap:28px;">'
+                +       '<div style="display:flex;flex-direction:column;align-items:center;">'
+                +           '<img src="' + dyImg + '" onclick="openModal(this.src)" style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;object-fit:cover;border-radius:8px;border:2px solid #e2e8f0;cursor:pointer;">'
+                +           '<a href="' + dyUrl + '" target="_blank" class="link-btn douyin" style="margin-top:10px;">🎵 打开抖音款</a>'
+                +       '</div>'
+                +       '<div style="display:flex;flex-direction:column;align-items:center;">'
+                +           tmImgTag
+                +           (p.best_tmall_id ? '<a href="' + tmUrl + '" target="_blank" class="link-btn tmall" style="margin-top:10px;">🏷️ 打开天猫款</a>' : '')
+                +           (p.best_tmall_id ? '<a href="javascript:void(0)" onclick="showSimilarDy(\'' + p.best_tmall_id + '\')" class="link-btn douyin" style="margin-top:6px;font-size:13px;padding:6px 14px;background:#5a67d8;">📋 查看所有相似抖音款</a>' : '')
+                +       '</div>'
+                +   '</div>'
+                +   '<div style="margin-top:8px;font-size:12px;color:#a0aec0;">商品ID: ' + (p.best_tmall_id || '') + ' · 📸 ' + p.image_count + '张图 · 🏷️ ' + matches.length + '个匹配</div>'
+                + '</div>';
+        } else {
+            var firstDy = dyImgs[0] || '';
+            var dyTag = firstDy
+                ? '<img src="' + imgUrl(firstDy) + '" onclick="openModal(this.src)" style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;object-fit:cover;border-radius:8px;border:2px solid #e2e8f0;cursor:pointer;">'
+                : '<div style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;display:flex;align-items:center;justify-content:center;color:#a0aec0;border:1px dashed #e2e8f0;border-radius:8px;">无图片</div>';
+
+            rightHtml =
+                '<div style="display:flex;flex-direction:column;align-items:center;">'
+                +   '<div style="text-align:center;margin-bottom:8px;">'
+                +       '<span style="font-size:28px;color:#fc8181;font-weight:700;">✕</span>'
+                +       '<span style="font-size:13px;color:#a0aec0;margin-left:6px;">未匹配</span>'
+                +   '</div>'
+                +   '<div style="display:flex;align-items:center;gap:24px;">'
+                +       dyTag
+                +       '<div style="width:' + IMG_SIZE + 'px;height:' + IMG_SIZE + 'px;display:flex;align-items:center;justify-content:center;color:#a0aec0;font-size:13px;border:1px dashed #e2e8f0;border-radius:8px;">无匹配</div>'
+                +   '</div>'
+                +   '<div style="display:flex;gap:10px;margin-top:12px;">'
+                +       '<a href="' + dyUrl + '" target="_blank" class="link-btn douyin">🎵 打开抖音款</a>'
+                +   '</div>'
+                + '</div>';
+        }
+
+        // ── 卡片 ──
+        html +=
+            '<div class="product-card" data-match-type="' + matchType + '" data-pid="' + p.douyin_id + '" data-score="' + score + '">'
+            +   '<div class="card-header">'
+            +       '<span class="id">📦 抖音款式 ID: ' + p.douyin_id + '</span>'
+            +       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+            +           '<span class="view-all-link" onclick="showAllImgs(\'' + p.douyin_id + '\',\'' + allDyJson + '\',\'' + allTmJson + '\')">📷 查看所有图片</span>'
+            +           badgeHtml
+            +       '</div>'
+            +   '</div>'
+            +   '<div class="card-body">'
+            +       '<div style="display:flex;gap:16px;align-items:stretch;">'
+            +           '<div style="flex:1;min-width:140px;max-width:50%;display:flex;flex-direction:column;justify-content:center;">'
+            +               metricsHtml
+            +           '</div>'
+            +           '<div style="flex-shrink:0;text-align:center;">'
+            +               rightHtml
+            +           '</div>'
+            +       '</div>'
+            +   '</div>'
+            + '</div>';
+    });
+
+    document.getElementById('productList').innerHTML = html;
+}
+
+// ── 分页 ──
+function renderPagination() {
+    var pag = document.getElementById('paginationArea');
+    pag.style.display = 'block';
+    document.getElementById('prevPage').disabled = currentPage <= 1;
+    document.getElementById('nextPage').disabled = currentPage >= totalPages;
+    document.getElementById('pageInfo').textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页 (共 ' + totalCount + ' 条)';
+}
+
+function goPage(page) {
+    if (page < 1 || page > totalPages) return;
+    currentPage = page;
+    fetchProducts();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── 全部图片弹窗 ──
+function showAllImgs(douyinId, dyEncoded, tmEncoded) {
+    var dyImgs = JSON.parse(decodeURIComponent(dyEncoded));
+    var tmImgs = JSON.parse(decodeURIComponent(tmEncoded));
+
+    document.getElementById('allImgsTitle').textContent = '📷 所有图片对比 — ' + douyinId;
+
+    var dyGrid = document.getElementById('allDyImgsGrid');
+    dyGrid.innerHTML = dyImgs.map(function(path) {
+        return '<img src="' + imgUrl(path) + '" onclick="openModal(this.src)" alt="抖音图">';
+    }).join('');
+    if (dyImgs.length === 0) dyGrid.innerHTML = '<span class="no-match">无抖音图片</span>';
+
+    var tmGrid = document.getElementById('allTmImgsGrid');
+    tmGrid.innerHTML = tmImgs.map(function(path) {
+        return '<img src="' + imgUrl(path) + '" onclick="openModal(this.src)" alt="天猫图">';
+    }).join('');
+    if (tmImgs.length === 0) tmGrid.innerHTML = '<span class="no-match">无天猫本地图片</span>';
+
+    document.getElementById('allImgsModal').classList.add('show');
+}
+
+// ── 相似抖音款弹窗 ──
+function showSimilarDy(tmallId) {
+    var modal = document.getElementById('similarDyModal');
+    var content = document.getElementById('similarDyContent');
+    document.getElementById('similarDyTitle').textContent = '🏷️ 天猫款详情 — ' + tmallId;
+    content.innerHTML = '<div class="loading"><span class="spinner"></span>加载中...</div>';
+    modal.classList.add('show');
+
+    fetch('/api/products/bytmall?run_id=' + encodeURIComponent(RUN_ID) + '&tmall_id=' + encodeURIComponent(tmallId))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (!data.success || data.products.length === 0) {
+                content.innerHTML = '<div class="no-match" style="padding:40px;">没有找到匹配该天猫款的抖音商品</div>';
+                return;
+            }
+
+            var count = data.products.length;
+            var tmUrl = TPL.tmUrl.replace('{product_id}', tmallId);
+
+            // 天猫图片 - 始终显示5个位置
+            var firstProduct = data.products[0];
+            var tmallImgs = firstProduct.tmall_images || [];
+            var tmallImgsHtml = '<div style="background:#fff;border-radius:12px;margin:20px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.08);">'
+                + '<h2 style="font-size:15px;margin-bottom:12px;">🏷️ 天猫商品图片</h2>'
+                + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:1300px;margin:0 auto;">';
+            for (var i = 0; i < 5; i++) {
+                if (i < tmallImgs.length) {
+                    tmallImgsHtml += '<img loading="lazy" src="' + imgUrl(tmallImgs[i]) + '" onclick="openModal(this.src)" alt="天猫图' + (i+1) + '" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer;">';
+                } else {
+                    tmallImgsHtml += '<div style="width:100%;aspect-ratio:1;border:1px dashed #e2e8f0;border-radius:6px;"></div>';
+                }
+            }
+            tmallImgsHtml += '</div></div>';
+
+            // 每个抖音商品卡片
+            var dyCardsHtml = '';
+            data.products.forEach(function(p) {
+                var s = p.matched_score || p.best_match_score || 0;
+                var scCls = s >= 0.8 ? '#48bb78' : (s >= 0.6 ? '#ecc94b' : '#fc8181');
+                var dyUrl = TPL.dyUrl.replace('{product_id}', p.douyin_id);
+                var dyImages = p.image_paths || [];
+                var metrics = p.raw_metrics || {};
+
+                var metricsRows = '';
+                METRIC_PRIORITY.forEach(function(pk) {
+                    if (metrics[pk] && metrics[pk] !== 'nan' && metrics[pk] !== '') {
+                        var v = String(metrics[pk]).slice(0, 80);
+                        metricsRows += '<tr><th style="color:#718096;font-weight:400;white-space:nowrap;width:1px;text-align:left;padding:2px 8px 2px 0;">' + pk + '</th><td style="color:#333;padding:2px 0;">' + v + '</td></tr>';
+                    }
+                });
+
+                var dyImgsHtml = '<div style="flex:3;min-width:0;">' + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;">';
+                for (var j = 0; j < 5; j++) {
+                    if (j < dyImages.length) {
+                        dyImgsHtml += '<img loading="lazy" src="' + imgUrl(dyImages[j]) + '" onclick="openModal(this.src)" alt="抖音图' + (j+1) + '" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer;">';
+                    } else {
+                        dyImgsHtml += '<div style="width:100%;aspect-ratio:1;border:1px dashed #e2e8f0;border-radius:6px;"></div>';
+                    }
+                }
+                dyImgsHtml += '</div></div>';
+
+                dyCardsHtml +=
+                    '<div style="background:#fff;border-radius:12px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,0.08);overflow:hidden;">'
+                    +   '<div style="padding:12px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f0f0f0;">'
+                    +       '<span style="font-weight:600;">🎵 抖音 ID: ' + p.douyin_id + '</span>'
+                    +       '<span style="font-weight:700;font-size:16px;color:' + scCls + ';">' + s.toFixed(2) + '</span>'
+                    +   '</div>'
+                    +   '<div style="padding:16px 20px;display:flex;gap:20px;">'
+                    +       '<div style="flex:2;min-width:0;">'
+                    +           (metricsRows ? '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + metricsRows + '</table>' : '')
+                    +           '<a href="' + dyUrl + '" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;background:#1a1a2e;color:#fff;margin-top:8px;">🎵 打开抖音款</a>'
+                    +       '</div>'
+                    +       dyImgsHtml
+                    +   '</div>'
+                    + '</div>';
+            });
+
+            content.innerHTML =
+                '<div style="background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);color:#fff;padding:24px 30px;">'
+                +   '<h1 style="font-size:20px;">🏷️ 天猫款详情 — ' + tmallId + '</h1>'
+                +   '<p style="font-size:13px;color:#a0aec0;margin-top:4px;">共匹配 ' + count + ' 个相似抖音款式 · <a href="' + tmUrl + '" target="_blank" style="color:#63b3ed;">打开天猫链接 →</a></p>'
+                + '</div>'
+                + tmallImgsHtml
+                + '<div style="padding:0 20px 20px;">'
+                +   '<h2 style="font-size:15px;color:#4a5568;margin-bottom:12px;">🎵 相似抖音款式（共 ' + count + ' 个）</h2>'
+                +   dyCardsHtml
+                + '</div>';
+        })
+        .catch(function(err) {
+            content.innerHTML = '<div class="error-msg">加载失败: ' + err.message + '</div>';
+        });
+}
+
+// ── 页面初始化 ──
+document.addEventListener('DOMContentLoaded', function() {
+    // Enter 键触发查询
+    document.querySelectorAll('.filter-bar input, .filter-bar select').forEach(function(el) {
+        el.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') doSearch();
+        });
+    });
+
+    // 加载数据
+    loadStats();
+    fetchProducts();
+});
+</script>
+
+</body>
+</html>

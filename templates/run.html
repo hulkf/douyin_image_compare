@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}运行对比 - 款式对比工具{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2 class="mb-4">▶️ 运行款式对比</h2>
+    </div>
+</div>
+
+<!-- 配置概览 -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0">📋 当前配置概览</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <small class="text-muted d-block">阿里云实例</small>
+                <strong>{{ config.aliyun.instance_name or '未配置' }}</strong>
+            </div>
+            <div class="col-md-3">
+                <small class="text-muted d-block">抖音图片目录</small>
+                <code class="small">{{ config.paths.douyin_images_dir }}</code>
+            </div>
+            <div class="col-md-3">
+                <small class="text-muted d-block">天猫图片目录</small>
+                <code class="small">{{ config.paths.tmall_images_dir }}</code>
+            </div>
+            <div class="col-md-3">
+                <small class="text-muted d-block">相似度阈值</small>
+                <span class="badge bg-info">{{ config.search.similarity_threshold }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 操作区 -->
+<div class="card mb-4">
+    <!-- 流程进度条 -->
+    <div class="card-body pb-0" id="stepProgress" style="display:none;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;">
+            <span id="step1" style="color:#a0aec0;">📂 扫描</span>
+            <span id="step2" style="color:#a0aec0;">🔍 搜索对比</span>
+            <span id="step3" style="color:#a0aec0;">💾 保存</span>
+            <span id="step4" style="color:#a0aec0;">📄 报告</span>
+            <span id="step5" style="color:#a0aec0;">✅ 完成</span>
+        </div>
+        <div class="progress mb-3" style="height:8px;">
+            <div id="stepProgressBar" class="progress-bar" role="progressbar"
+                 style="width:0%;background:linear-gradient(90deg,#3b82f6,#2563eb);transition:width 0.5s;"></div>
+        </div>
+    </div>
+
+    <div class="card-body text-center py-5">
+        <!-- 未开始 -->
+        <div id="stateIdle">
+            <p class="text-muted mb-4">点击下方按钮开始将抖音图片与阿里云图库中的天猫图片进行对比</p>
+            <button class="btn btn-primary btn-lg" onclick="startComparison()">
+                🚀 开始对比
+            </button>
+            <p class="mt-2"><small class="text-muted">
+                系统将逐一搜索每张抖音图片，过程可能需要几分钟，请耐心等待
+            </small></p>
+        </div>
+
+        <!-- 运行中 -->
+        <div id="stateRunning" style="display:none;">
+            <div class="mb-3">
+                <div class="spinner-border text-primary" role="status" style="width:3rem;height:3rem;"></div>
+            </div>
+            <h5 id="progressMessage" class="mb-3">正在处理...</h5>
+            <div class="progress mb-3" style="height:25px;max-width:600px;margin:0 auto;">
+                <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated"
+                     role="progressbar" style="width:0%">0%</div>
+            </div>
+            <p class="text-muted" id="progressDetail">准备中...</p>
+            <div class="mt-3 d-flex justify-content-center gap-2">
+                <button class="btn btn-outline-warning" id="stopBtn" onclick="stopAndGenerate()">
+                    ⏸ 暂停并基于当前结果生成报告
+                </button>
+            </div>
+        </div>
+
+        <!-- 已完成 -->
+        <div id="stateCompleted" style="display:none;">
+            <div class="mb-3">
+                <span style="font-size:3rem;">✅</span>
+            </div>
+            <h4 class="text-success mb-3">对比完成！</h4>
+            <p id="completedMessage" class="mb-3"></p>
+            <div class="d-flex justify-content-center gap-3">
+                <a id="viewReportBtn" href="#" class="btn btn-primary">📄 查看报告</a>
+                <button class="btn btn-outline-secondary" onclick="location.reload()">🔄 再次对比</button>
+            </div>
+        </div>
+
+        <!-- 已暂停 - 询问是否生成报告 -->
+        <div id="stateStopped" style="display:none;">
+            <div class="mb-3">
+                <span style="font-size:3rem;">⏸️</span>
+            </div>
+            <h4 class="text-warning mb-3">对比已暂停</h4>
+            <p id="stoppedMessage" class="mb-3">已处理部分图片数据。</p>
+            <div class="d-flex justify-content-center gap-3">
+                <button class="btn btn-primary btn-lg" onclick="generateReportNow()">
+                    📄 基于当前结果生成报告
+                </button>
+                <button class="btn btn-outline-secondary" onclick="location.reload()">
+                    🔄 重新开始对比
+                </button>
+                <button class="btn btn-outline-danger" onclick="forceReset()">
+                    🛑 强制重置
+                </button>
+                <a href="/" class="btn btn-outline-secondary">返回首页</a>
+            </div>
+            <p class="mt-2"><small class="text-muted">
+                已查询的结果会保存，后续可以重新运行对比
+            </small></p>
+        </div>
+
+        <!-- 错误 -->
+        <div id="stateError" style="display:none;">
+            <div class="mb-3">
+                <span style="font-size:3rem;">❌</span>
+            </div>
+            <h4 class="text-danger mb-3">对比失败</h4>
+            <p id="errorMessage" class="mb-3"></p>
+            <div class="d-flex justify-content-center gap-3">
+                <button class="btn btn-outline-primary" onclick="generateReportNow()">
+                    📄 基于已有数据生成报告
+                </button>
+                <button class="btn btn-outline-danger" onclick="forceReset()">
+                    🛑 强制重置
+                </button>
+                <button class="btn btn-outline-secondary" onclick="location.reload()">返回重试</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 报告生成中 -->
+<div id="stateGenerating" style="display:none;">
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <div class="mb-3">
+                <div class="spinner-border text-success" role="status" style="width:3rem;height:3rem;"></div>
+            </div>
+            <h5>正在生成报告...</h5>
+        </div>
+    </div>
+</div>
+
+<!-- 始终可见的强制重置按钮 -->
+<div style="position:fixed;bottom:20px;left:20px;z-index:9999;">
+    <button class="btn btn-outline-danger btn-sm" onclick="forceReset()" style="opacity:0.7;font-size:12px;">🛑 强制重置</button>
+</div>
+
+<!-- 注意事项 -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">💡 注意事项</h5>
+    </div>
+    <div class="card-body">
+        <ul class="mb-0">
+            <li>请确保阿里云图像搜索实例中已上传天猫商品图片</li>
+            <li>抖音图片文件名需符合 <code>抖店ID</code> 或 <code>抖店ID_序号</code> 的命名规范</li>
+            <li>如果图片较多，整个过程可能需要 5~30 分钟</li>
+            <li>👉 可随时点击 <strong>「暂停并基于当前结果生成报告」</strong>，先看部分结果</li>
+            <li>可在「配置」页面调整相似度阈值和请求间隔</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let polling = false;
+
+function startComparison() {
+    document.getElementById('stateIdle').style.display = 'none';
+    document.getElementById('stateRunning').style.display = 'block';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressBar').textContent = '0%';
+    document.getElementById('stepProgress').style.display = 'block';
+
+    fetch('/api/run', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                polling = true;
+                pollProgress();
+            } else {
+                showError(data.error || '启动失败');
+            }
+        })
+        .catch(err => {
+            showError('请求失败: ' + err);
+        });
+}
+
+function updateSteps(msg) {
+    const steps = [
+        {id:'step1', keywords:['扫描'], pct:10},
+        {id:'step2', keywords:['搜索'], pct:40},
+        {id:'step3', keywords:['保存'], pct:75},
+        {id:'step4', keywords:['生成'], pct:90},
+        {id:'step5', keywords:['完成','暂停','失败','错误'], pct:100},
+    ];
+    let currentPct = 10;
+    for (const s of steps) {
+        const el = document.getElementById(s.id);
+        if (s.keywords.some(k => msg.includes(k))) {
+            el.style.color = '#2563eb';
+            el.style.fontWeight = '600';
+            currentPct = s.pct;
+        } else if (!el.style.color || el.style.color === '' || el.style.color === 'rgb(160, 174, 192)') {
+            el.style.color = '#a0aec0';
+            el.style.fontWeight = '400';
+        }
+    }
+    document.getElementById('stepProgressBar').style.width = currentPct + '%';
+}
+
+function pollProgress() {
+    if (!polling) return;
+
+    fetch('/api/progress')
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'running') {
+                // 更新进度
+                const pct = data.total > 0 ? Math.round(data.current / data.total * 100) : 0;
+                document.getElementById('progressBar').style.width = pct + '%';
+                document.getElementById('progressBar').textContent = pct + '%';
+                document.getElementById('progressMessage').textContent = data.message || '处理中...';
+                document.getElementById('progressDetail').textContent =
+                    `已处理 ${data.current} / ${data.total} 张图片`;
+                updateSteps(data.message || '');
+
+                // 恢复停止按钮（如果前一次请求被禁用）
+                const stopBtn = document.getElementById('stopBtn');
+                stopBtn.disabled = false;
+                stopBtn.textContent = '⏸ 暂停并基于当前结果生成报告';
+
+                setTimeout(pollProgress, 1000);
+            } else if (data.status === 'completed') {
+                polling = false;
+                updateSteps('完成');
+                showCompleted(data);
+            } else if (data.status === 'stopped') {
+                polling = false;
+                updateSteps('暂停');
+                showStopped(data);
+            } else if (data.status === 'error') {
+                polling = false;
+                updateSteps('错误');
+                // 错误时仍允许用户生成部分报告
+                document.getElementById('stateRunning').style.display = 'none';
+                document.getElementById('stateError').style.display = 'block';
+                document.getElementById('errorMessage').textContent =
+                    data.error_message || data.message || '未知错误';
+            } else if (data.status === 'idle') {
+                // 可能还没开始，等一下
+                setTimeout(pollProgress, 500);
+            } else {
+                setTimeout(pollProgress, 1000);
+            }
+        })
+        .catch(err => {
+            console.error('Poll error:', err);
+            setTimeout(pollProgress, 2000);
+        });
+}
+
+function stopAndGenerate() {
+    const stopBtn = document.getElementById('stopBtn');
+    stopBtn.disabled = true;
+    stopBtn.textContent = '⏳ 正在请求暂停...';
+
+    fetch('/api/stop', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                stopBtn.textContent = '⏳ 等待当前图片处理完成...';
+            } else {
+                stopBtn.disabled = false;
+                stopBtn.textContent = '⏸ 暂停并基于当前结果生成报告';
+                alert(data.error || '暂停失败');
+            }
+        })
+        .catch(err => {
+            stopBtn.disabled = false;
+            stopBtn.textContent = '⏸ 暂停并基于当前结果生成报告';
+            alert('请求失败: ' + err);
+        });
+}
+
+function forceReset() {
+    if (!confirm('确定要强制重置吗？当前进度将丢失。')) return;
+    fetch('/api/reset', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            alert(data.message || '已重置');
+            location.reload();
+        })
+        .catch(err => {
+            alert('重置失败: ' + err);
+            location.reload();
+        });
+}
+
+function showStopped(data) {
+    document.getElementById('stateRunning').style.display = 'none';
+    document.getElementById('stateStopped').style.display = 'block';
+
+    const msg = data.message || '对比已暂停';
+    document.getElementById('stoppedMessage').textContent = msg;
+
+    // 保存进度数据到全局，以便 generateReportNow 使用
+    window._lastProgress = data;
+}
+
+function showCompleted(data) {
+    document.getElementById('stateRunning').style.display = 'none';
+    document.getElementById('stateCompleted').style.display = 'block';
+
+    const msg = data.message || '对比完成';
+    document.getElementById('completedMessage').textContent = msg;
+
+    if (data.report_path) {
+        const filename = data.report_path.split(/[\\/]/).pop();
+        document.getElementById('viewReportBtn').href = '/report/' + encodeURIComponent(filename);
+    } else {
+        document.getElementById('viewReportBtn').href = '/reports';
+    }
+}
+
+function showError(msg) {
+    document.getElementById('stateRunning').style.display = 'none';
+    document.getElementById('stateError').style.display = 'block';
+    document.getElementById('errorMessage').textContent = msg;
+}
+
+function generateReportNow() {
+    // 隐藏当前状态，显示生成中
+    document.getElementById('stateStopped').style.display = 'none';
+    document.getElementById('stateError').style.display = 'none';
+    document.getElementById('stateGenerating').style.display = 'block';
+
+    fetch('/api/generate_report', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('stateGenerating').style.display = 'none';
+            if (data.success) {
+                document.getElementById('stateCompleted').style.display = 'block';
+                document.getElementById('completedMessage').textContent = data.message || '报告已生成';
+                if (data.filename) {
+                    document.getElementById('viewReportBtn').href = '/report/' + encodeURIComponent(data.filename);
+                } else {
+                    document.getElementById('viewReportBtn').href = '/reports';
+                }
+            } else {
+                document.getElementById('stateError').style.display = 'block';
+                document.getElementById('errorMessage').textContent = data.error || '生成报告失败';
+            }
+        })
+        .catch(err => {
+            document.getElementById('stateGenerating').style.display = 'none';
+            document.getElementById('stateError').style.display = 'block';
+            document.getElementById('errorMessage').textContent = '请求失败: ' + err;
+        });
+}
+
+// 页面加载时检查是否有正在运行的任务
+document.addEventListener('DOMContentLoaded', function() {
+    fetch('/api/progress')
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'running') {
+                document.getElementById('stateIdle').style.display = 'none';
+                document.getElementById('stateRunning').style.display = 'block';
+                polling = true;
+                pollProgress();
+            } else if (data.status === 'stopped') {
+                document.getElementById('stateIdle').style.display = 'none';
+                document.getElementById('stateStopped').style.display = 'block';
+                document.getElementById('stoppedMessage').textContent =
+                    data.message || '对比已暂停（上次运行未完成）';
+                document.getElementById('stepProgress').style.display = 'block';
+                updateSteps(data.message || '暂停');
+                window._lastProgress = data;
+            }
+        })
+        .catch(() => {});
+});
+</script>
+{% endblock %}

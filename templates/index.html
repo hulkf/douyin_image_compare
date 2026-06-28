@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}首页 - 款式对比工具{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card bg-primary text-white">
+            <div class="card-body text-center py-5">
+                <h1 class="display-5 fw-bold">🔄 抖音 vs 天猫 款式对比</h1>
+                <p class="lead mt-3">通过阿里云以图搜图，自动比对抖音商品与天猫商品中的同款款式</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- 配置状态 -->
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0">⚙️ 配置状态</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr>
+                        <td>阿里云AccessKey</td>
+                        <td>
+                            {% if config.aliyun.access_key_id %}
+                                <span class="badge bg-success">已配置</span>
+                                <small class="text-muted ms-1">{{ config.aliyun.access_key_id[:6] }}...{{ config.aliyun.access_key_id[-4:] }}</small>
+                            {% else %}
+                                <span class="badge bg-danger">未配置</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>实例名称</td>
+                        <td>
+                            {% if config.aliyun.instance_name %}
+                                <span class="badge bg-success">{{ config.aliyun.instance_name }}</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">未填写</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>抖音图片目录</td>
+                        <td><code class="small">{{ config.paths.douyin_images_dir }}</code></td>
+                    </tr>
+                    <tr>
+                        <td>天猫图片目录</td>
+                        <td><code class="small">{{ config.paths.tmall_images_dir }}</code></td>
+                    </tr>
+                    <tr>
+                        <td>Excel数据文件</td>
+                        <td>
+                            {% if config.excel.file_path %}
+                                <code class="small">{{ config.excel.file_path }}</code>
+                            {% else %}
+                                <span class="text-muted">未配置</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>相似度阈值</td>
+                        <td><span class="badge bg-info">{{ config.search.similarity_threshold }}</span></td>
+                    </tr>
+                </table>
+                <a href="/config" class="btn btn-outline-primary btn-sm">修改配置</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 快速操作 -->
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0">🚀 快速操作</h5>
+            </div>
+            <div class="card-body d-flex flex-column">
+                <div class="mb-3" id="scanStats">
+                    <p class="text-muted">点击扫描查看当前目录中的文件数量</p>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="scanStats()">📂 扫描统计</button>
+                    <div id="statsResult" class="mt-2"></div>
+                </div>
+
+                <hr>
+
+                <p class="text-muted">确保配置完成后，点击下方按钮开始对比</p>
+                <a href="/run" class="btn btn-primary btn-lg">
+                    ▶️ 开始对比
+                </a>
+
+                <hr>
+
+                <p class="text-muted">查看已生成的对比报告</p>
+                <a href="/reports" class="btn btn-outline-success">
+                    📄 历史报告
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 使用说明 -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">📖 使用流程</h5>
+            </div>
+            <div class="card-body">
+                <ol class="list-group list-group-numbered">
+                    <li class="list-group-item border-0">
+                        <strong>配置阿里云信息</strong> — 在「配置」页面填写阿里云AccessKey和图像搜索实例名称
+                    </li>
+                    <li class="list-group-item border-0">
+                        <strong>确认目录路径</strong> — 检查抖音图片目录和天猫图片目录是否正确
+                    </li>
+                    <li class="list-group-item border-0">
+                        <strong>配置Excel文件</strong> — 指定抖音商品指标Excel文件路径（可选）
+                    </li>
+                    <li class="list-group-item border-0">
+                        <strong>运行对比</strong> — 点击「运行对比」，系统将自动扫描抖音图片并逐一搜索阿里云图库
+                    </li>
+                    <li class="list-group-item border-0">
+                        <strong>查看报告</strong> — 对比完成后自动生成HTML报告，可在线查看
+                    </li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function scanStats() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = '扫描中...';
+    document.getElementById('statsResult').innerHTML = '<div class="spinner-border spinner-border-sm" role="status"></div> 扫描中...';
+
+    fetch('/api/scan_stats')
+        .then(r => r.json())
+        .then(data => {
+            let html = `
+                <div class="alert alert-info py-2 px-3 mb-0" style="font-size:14px;">
+                    📷 抖音: <strong>${data.douyin.product_count}</strong> 款式 / <strong>${data.douyin.image_count}</strong> 张图片<br>
+                    🏷️ 天猫: <strong>${data.tmall.product_count}</strong> 个商品<br>
+                    📊 Excel: <strong>${data.excel.record_count}</strong> 条记录
+                </div>
+            `;
+            document.getElementById('statsResult').innerHTML = html;
+        })
+        .catch(err => {
+            document.getElementById('statsResult').innerHTML = `<div class="text-danger">扫描失败: ${err}</div>`;
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.textContent = '📂 扫描统计';
+        });
+}
+</script>
+{% endblock %}

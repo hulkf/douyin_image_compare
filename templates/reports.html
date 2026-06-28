@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}历史报告 - 款式对比工具{% endblock %}
+
+{% block content %}
+<!-- 进度条模态框 -->
+<div class="modal fade" id="progressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center py-5">
+                <div class="mb-3" id="progressIcon" style="font-size:2.5rem;">🔄</div>
+                <h5 class="mb-3" id="progressTitle">正在生成报告...</h5>
+                <div class="progress mb-3" style="height:24px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated"
+                         id="progressBar" role="progressbar"
+                         style="width:0%;background:linear-gradient(135deg,#1a1a2e,#0f3460);">
+                        <span id="progressPercent">0%</span>
+                    </div>
+                </div>
+                <p class="text-muted mb-0" id="progressMessage" style="font-size:13px;">准备中...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <h2 class="mb-4">📄 历史对比报告</h2>
+    </div>
+</div>
+
+{% if reports %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <span class="text-muted">共 {{ reports|length }} 个报告
+        {% set non_sqlite = reports | selectattr('has_sqlite', 'equalto', false) | list | length %}
+        {% if non_sqlite > 0 %}
+            · <span class="text-warning">{{ non_sqlite }} 个未导入 SQLite</span>
+        {% endif %}
+        </span>
+        <div>
+            <button class="btn btn-outline-info btn-sm me-2" onclick="regenerateReport()">🔄 重新生成报告</button>
+            <button class="btn btn-outline-danger btn-sm" onclick="deleteAllReports()">🗑️ 删除全部</button>
+        </div>
+    </div>
+
+    {% if non_sqlite > 0 %}
+    <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;">
+        ⚡ <strong>提示：</strong>有 {{ non_sqlite }} 个报告未导入 SQLite，
+        点击 <strong>「数据浏览器」</strong> 中的 <strong>「导入最新」</strong> 按钮可将最新结果导入 SQLite，
+        导入后将支持服务器端筛选/排序/分页，查看体验更流畅。
+        <a href="/browse" class="alert-link ms-2">→ 去导入</a>
+    </div>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>文件名</th>
+                    <th>生成时间</th>
+                    <th>大小</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in reports %}
+                <tr>
+                    <td>
+                        <code>{{ r.filename }}</code>
+                        {% if r.has_sqlite %}
+                            <span class="badge bg-info" style="font-size:11px;vertical-align:middle;">⚡ SQLite</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ r.mtime | timestamp_to_date }}</td>
+                    <td>
+                        {% if r.size < 1024 %}
+                            {{ r.size }} B
+                        {% elif r.size < 1024 * 1024 %}
+                            {{ (r.size / 1024) | round(1) }} KB
+                        {% else %}
+                            {{ (r.size / 1024 / 1024) | round(1) }} MB
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('view_report', filename=r.filename) }}{% if r.run_id %}?run_id={{ r.run_id }}{% endif %}"
+                           class="btn btn-sm {% if r.has_sqlite %}btn-info{% else %}btn-primary{% endif %}"
+                           target="_blank">
+                            {% if r.has_sqlite %}⚡ 动态查看{% else %}📖 查看报告{% endif %}
+                        </a>
+                        <button class="btn btn-sm btn-outline-danger"
+                                onclick="deleteReport('{{ r.filename }}')">🗑️</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <div style="font-size:3rem;margin-bottom:1rem;">📄</div>
+            <h5 class="text-muted">暂无对比报告</h5>
+            <p class="text-muted">运行对比后，报告将在此处显示</p>
+            <a href="/run" class="btn btn-primary">▶️ 开始第一次对比</a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function deleteReport(filename) {
+    if (!confirm('确定要删除报告 "' + filename + '" 吗？')) return;
+    fetch('/api/report/' + encodeURIComponent(filename), { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) { location.reload(); }
+            else { alert('删除失败: ' + (data.error || '未知错误')); }
+        })
+        .catch(err => alert('请求失败: ' + err));
+}
+
+function regenerateReport() {
+    if (!confirm('基于最近一次对比结果重新生成报告？')) return;
+
+    // 显示进度弹窗
+    const modal = new bootstrap.Modal(document.getElementById('progressModal'));
+    modal.show();
+    document.getElementById('progressIcon').textContent = '🔄';
+    document.getElementById('progressTitle').textContent = '正在生成报告...';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressPercent').textContent = '0%';
+    document.getElementById('progressMessage').textContent = '启动中...';
+
+    fetch('/api/regenerate_report', { method: 'POST' })
+        .then(r => r.json()).then(data => {
+            if (!data.success) {
+                modal.hide();
+                alert('失败: ' + (data.error || '未知'));
+                return;
+            }
+            // 轮询进度
+            const pollTimer = setInterval(function() {
+                fetch('/api/report_progress')
+                    .then(r => r.json())
+                    .then(p => {
+                        const pct = p.total > 0 ? Math.min(99, Math.round(p.current / p.total * 100)) : 0;
+                        document.getElementById('progressBar').style.width = pct + '%';
+                        document.getElementById('progressPercent').textContent = pct + '%';
+                        document.getElementById('progressMessage').textContent = p.message || '生成中...';
+                        if (p.done) {
+                            clearInterval(pollTimer);
+                            if (p.success) {
+                                document.getElementById('progressIcon').textContent = '✅';
+                                document.getElementById('progressTitle').textContent = '报告生成完成！';
+                                document.getElementById('progressBar').style.width = '100%';
+                                document.getElementById('progressPercent').textContent = '100%';
+                                document.getElementById('progressMessage').textContent = p.message;
+                                setTimeout(function() { modal.hide(); location.reload(); }, 800);
+                            } else {
+                                modal.hide();
+                                alert('生成失败: ' + (p.message || '未知错误'));
+                            }
+                        }
+                    });
+            }, 300);
+        }).catch(function(err) {
+            modal.hide();
+            alert('请求失败: ' + err);
+        });
+}
+
+function deleteAllReports() {
+    if (!confirm('确定要删除全部报告吗？此操作不可恢复！')) return;
+    fetch('/api/reports/all', { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            alert(data.message || '删除完成');
+            if (data.success) location.reload();
+        })
+        .catch(err => alert('请求失败: ' + err));
+}
+</script>
+{% endblock %}
